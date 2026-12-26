@@ -8,6 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js';
 import {AppsPanel} from './apps.js';
 import {Gestures} from './gestures.js';
+import {DockMagnifier} from './magnify.js';
 import {MissionControl, Mode} from './mission.js';
 import {ShowDesktop} from './showDesktop.js';
 
@@ -22,6 +23,8 @@ export default class MacSpacesExtension extends Extension {
         this._desktop = new ShowDesktop();
         this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => null});
         this._gestures = new Gestures({mission: this._mission, apps: this._apps, desktop: this._desktop});
+
+        this._magnifier = new DockMagnifier();
 
         // Everything that opens GNOME's overview (the Super key, the Dock, shortcuts) gets the Mac one.
         this._injections = new InjectionManager();
@@ -57,6 +60,8 @@ export default class MacSpacesExtension extends Extension {
         this._injections.clear();
         this._injections = null;
         this._closeAll();
+        this._magnifier.destroy();
+        this._magnifier = null;
         this._gestures.destroy();
         this._gestures = null;
         this._mission = null;

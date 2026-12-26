@@ -31,3 +31,19 @@
 .mac-apps-tile:hover, .mac-apps-tile:focus, .mac-apps-tile.first { background-color: rgba(255, 255, 255, 0.13); }
 .mac-apps-tile:active { background-color: rgba(255, 255, 255, 0.20); }
 .mac-apps-name { font-size: 9.5pt; font-weight: 500; text-align: center; padding-top: 6px; }
+
+/* The Dock's icons grow instead of getting a grey square. */
+#dashtodockContainer.bottom #dash .dash-item-container .overview-tile .overview-icon,
+#dashtodockContainer.bottom #dash .dash-item-container .overview-tile:hover .overview-icon,
+#dashtodockContainer.bottom #dash .dash-item-container .overview-tile.focused .overview-icon,
+#dashtodockContainer.bottom #dash .dash-item-container .overview-tile.focused:hover .overview-icon,
+#dashtodockContainer.bottom #dash .dash-item-container .show-apps .overview-icon,
+#dashtodockContainer.bottom #dash .dash-item-container .show-apps:hover .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile:hover .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile.focused .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile.focused:hover .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .show-apps .overview-icon,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .show-apps:hover .overview-icon {
+  background-color: transparent !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important;
+}
