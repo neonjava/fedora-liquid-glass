@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Apps
+Comment=Show all apps
+Exec=gdbus call --session --dest org.gnome.Shell --object-path /io/github/neonjava/MacSpaces --method io.github.neonjava.MacSpaces.Apps
+Icon=view-app-grid
+Terminal=false
+StartupNotify=false
+Categories=Utility;

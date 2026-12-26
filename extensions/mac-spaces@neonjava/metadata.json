@@ -1,0 +1,7 @@
+{
+  "uuid": "mac-spaces@neonjava",
+  "name": "Mac Spaces",
+  "description": "Makes GNOME Shell work like macOS.",
+  "shell-version": ["50"],
+  "url": "https://github.com/neonjava/fedora-liquid-glass"
+}
