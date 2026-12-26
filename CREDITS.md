@@ -16,13 +16,14 @@ fixed version. If you like the result, please star and support them.
 | [Magic Lamp](https://github.com/hermes83/compiz-alike-magic-lamp-effect) | hermes83 | GPL-3.0 | The genie effect |
 | [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners) | flexagoon | GPL-3.0 | Round corners on every window |
 | [User Themes](https://gitlab.gnome.org/GNOME/gnome-shell-extensions) | GNOME | GPL-2.0-or-later | Loading the shell theme |
+| [libgweather](https://gitlab.gnome.org/GNOME/libgweather) | GNOME | GPL-2.0-or-later | The forecast, with data from [MET Norway](https://api.met.no/) (CC BY 4.0) |
 | [GNOME Shell](https://gitlab.gnome.org/GNOME/gnome-shell) | GNOME | GPL-2.0-or-later | Everything runs on top of it |
 
 ## What is new here
 
 - `extensions/mac-spaces@neonjava`: Mission Control, App Exposé, the Apps panel,
-  Show Desktop, trackpad gestures, Dock magnification, the Dynamic Island and
-  the window buttons for apps that draw their own.
+  Show Desktop, trackpad gestures, Dock magnification, the Dynamic Island,
+  desktop widgets and the window buttons for apps that draw their own.
 - `patches/liquid-glass-refresh-rate.patch`: a change to Liquid Glass (MIT,
   © its author) that makes the Dock's glass cheaper to draw.
 - `config/`: the settings that make the parts fit together.

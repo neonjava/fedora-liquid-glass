@@ -1,8 +1,8 @@
 # Fedora Liquid Glass
 
 A Fedora GNOME desktop that looks and works like macOS: a glass Dock, Mission
-Control under three fingers, a Dynamic Island, the app's menus in the menu bar
-and red, yellow and green window buttons everywhere.
+Control under three fingers, a Dynamic Island, the app's menus in the menu bar,
+glass widgets and red, yellow and green window buttons.
 
 ![The desktop](docs/images/desktop.jpg)
 
@@ -61,6 +61,16 @@ the genie effect.
 ![Dock magnification](docs/images/dock.jpg)
 
 ![The Apps panel](docs/images/apps.jpg)
+
+### Widgets
+
+A glass clock, this month and the weather, on the desktop below your windows.
+Drag one to move it, and it lines up with the others. Click one to open its app.
+Right-click the desktop and choose **Widgets** to show or hide them.
+
+For the weather, pick your city once in GNOME Weather.
+
+![The clock, calendar and weather widgets](docs/images/widgets.jpg)
 
 ### Window buttons
 

@@ -68,15 +68,17 @@ export function centeredLabel(params) {
     return label;
 }
 
-const GLASS_UUID = 'liquid-glass@thinkingcoding1231.gmail.com';
+/** The Liquid Glass extension, which draws the glass. */
+export const GLASS_UUID = 'liquid-glass@thinkingcoding1231.gmail.com';
 // The Liquid Glass shader needs this much room around the shape.
 const PAD = 20;
 
 /**
  * Glass drawn by the Liquid Glass extension, following a rectangle. Resolves
  * to null when that extension is off, so callers need a plain look as well.
+ * `kind` is the part of Liquid Glass whose settings it uses.
  */
-export async function createGlass(root, getRect, radius) {
+export async function createGlass(root, getRect, radius, kind = 'launcher') {
     const ext = Main.extensionManager.lookup(GLASS_UUID);
     if (!ext?.stateObj || ext.state !== 1)
         return null;
@@ -85,18 +87,20 @@ export async function createGlass(root, getRect, radius) {
     const settings = ext.stateObj.getSettings();
     const glass = new BackdropGlass({
         extensionPath: ext.path, settings, logger: {log() {}, error() {}, warn() {}},
-        owner: 'launcher', outline: 'launcher',
+        owner: kind, outline: kind,
+        // Lets it skip the work while windows cover it.
+        underWindows: kind === 'desktop-widget',
     });
     glass.setPadding(PAD);
     glass.setIsDock(false);
     glass.setShadowMaxRadius(50);
-    glass.setTintColor(...hexToColorArray(settings.get_string('launcher-tint-color')));
-    glass.setTintStrength(settings.get_double('launcher-tint-strength'));
-    glass.setBlurRadius(settings.get_int('launcher-blur-radius'));
+    glass.setTintColor(...hexToColorArray(settings.get_string(`${kind}-tint-color`)));
+    glass.setTintStrength(settings.get_double(`${kind}-tint-strength`));
+    glass.setBlurRadius(settings.get_int(`${kind}-blur-radius`));
     glass.setCornerRadius(radius);
-    glass.setBrightness(settings.get_double('launcher-brightness'));
-    glass.setContrast(settings.get_double('launcher-contrast'));
-    glass.setSaturation(settings.get_double('launcher-saturation'));
+    glass.setBrightness(settings.get_double(`${kind}-brightness`));
+    glass.setContrast(settings.get_double(`${kind}-contrast`));
+    glass.setSaturation(settings.get_double(`${kind}-saturation`));
     root.insert_child_at_index(glass, 0);
     const sync = () => {
         const [x, y, w, h] = getRect();

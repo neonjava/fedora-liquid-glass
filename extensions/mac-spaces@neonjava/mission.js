@@ -116,11 +116,11 @@ function windowPicture(win) {
 export class MissionControl {
     /**
      * onType(text) is called when the user starts typing, to search apps.
-     * getIsland() returns the island's actor, or nothing while there is none.
+     * getExtras() returns the actors that belong to the desktop, if there are any: the island and the widgets.
      */
-    constructor({onType, getIsland}) {
+    constructor({onType, getExtras}) {
         this._onType = onType;
-        this._getIsland = getIsland;
+        this._getExtras = getExtras;
         this._root = null;
         this._items = [];
         this._wm = global.workspace_manager;
@@ -192,10 +192,10 @@ export class MissionControl {
             style_class: 'mac-spaces-dim', width: this._root.width, height: this._root.height, opacity: 0,
         });
         this._root.add_child(this._dim);
-        // The real menu bar is covered at once, so a copy of it fades instead.
+        // The real menu bar and widgets are covered at once, so a copy of them fades instead.
         const {panelBox} = Main.layoutManager;
         this._panel = new Clutter.Actor();
-        for (const source of [panelBox, this._getIsland()]) {
+        for (const source of [panelBox, ...this._getExtras()]) {
             if (source)
                 this._panel.add_child(new Clutter.Clone({source, x: source.x, y: source.y}));
         }

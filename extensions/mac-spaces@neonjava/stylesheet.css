@@ -93,3 +93,18 @@
 .mac-light.minimize:active { background-color: #c48f20; }
 .mac-light.zoom:active { background-color: #1c9a30; }
 .mac-lights.unfocused .mac-light { background-color: #57575a; }
+
+/* Desktop widgets */
+.mac-widget { border-radius: 28px; padding: 14px 16px; color: #fff; background-color: rgba(30, 28, 36, 0.88); }
+.mac-widget.on-glass { background-color: transparent; }
+.mac-widget.clock { padding: 11px; }
+.mac-widget-month { font-size: 8.5pt; font-weight: 700; color: #ff6961; padding: 0 0 3px 4px; }
+.mac-widget-day { font-size: 8pt; font-weight: 600; width: 18px; height: 16px; padding-top: 2px; border-radius: 9px; text-align: center; }
+.mac-widget-day.weekday, .mac-widget-day.weekend { color: rgba(255, 255, 255, 0.62); }
+.mac-widget-day.today { background-color: #ff453a; color: #fff; font-weight: 700; }
+.mac-widget-place { font-size: 11.5pt; font-weight: 700; }
+.mac-widget-temperature { font-size: 27pt; font-weight: 300; }
+.mac-widget-small { font-size: 9.5pt; font-weight: 600; }
+.mac-widget-note { font-size: 10.5pt; color: rgba(255, 255, 255, 0.8); padding-top: 4px; }
+.mac-widget-hour { spacing: 3px; }
+.mac-widget-hour-name { font-size: 8pt; font-weight: 600; color: rgba(255, 255, 255, 0.7); }

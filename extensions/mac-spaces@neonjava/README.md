@@ -13,6 +13,7 @@ The GNOME Shell 50 extension behind Fedora Liquid Glass. The main
 | `magnify.js` | Dock magnification, for Dash to Dock |
 | `island.js` | The Dynamic Island |
 | `trafficLights.js` | Mac window buttons for apps that draw their own |
+| `widgets.js` | The clock, calendar and weather on the desktop |
 | `util.js` | Shared helpers |
 
 It works without the other extensions too: with no Dash to Dock there is no

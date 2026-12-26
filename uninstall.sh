@@ -24,5 +24,7 @@ while IFS= read -r path; do
     fi
 done < "$state/installed"
 
+# Where the widgets were moved to.
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/mac-spaces-widgets.json"
 rm -rf "$state"
 echo "Your old desktop is back. Log out and in again to finish."

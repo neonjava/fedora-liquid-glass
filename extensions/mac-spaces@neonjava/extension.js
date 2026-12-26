@@ -13,6 +13,7 @@ import {Island, routeToIsland} from './island.js';
 import {MissionControl, Mode} from './mission.js';
 import {ShowDesktop} from './showDesktop.js';
 import {TrafficLights} from './trafficLights.js';
+import {Widgets} from './widgets.js';
 
 // The actions other programs can call, for example with gdbus.
 const IFACE = `<node><interface name="io.github.neonjava.MacSpaces">
@@ -23,7 +24,7 @@ export default class MacSpacesExtension extends Extension {
     enable() {
         this._apps = new AppsPanel();
         this._desktop = new ShowDesktop();
-        this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => this._island?.actor});
+        this._mission = new MissionControl({onType: text => this._apps.open(text), getExtras: () => [this._island?.actor, this._widgets?.layer]});
         this._gestures = new Gestures({mission: this._mission, apps: this._apps, desktop: this._desktop});
 
         this._magnifier = new DockMagnifier();
@@ -33,6 +34,7 @@ export default class MacSpacesExtension extends Extension {
         this._injections = new InjectionManager();
         this._island = new Island();
         routeToIsland(this._injections, this._island);
+        this._widgets = new Widgets(this._injections);
         const self = this;
         this._injections.overrideMethod(Main.overview, 'show', original => function (state = ControlsState.WINDOW_PICKER) {
             if (Main.layoutManager._startingUp || Main.sessionMode.isLocked)
@@ -65,6 +67,8 @@ export default class MacSpacesExtension extends Extension {
         this._injections.clear();
         this._injections = null;
         this._closeAll();
+        this._widgets.destroy();
+        this._widgets = null;
         this._island.destroy();
         this._island = null;
         this._magnifier.destroy();
