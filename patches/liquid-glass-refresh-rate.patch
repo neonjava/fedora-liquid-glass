@@ -1,0 +1,151 @@
+--- a/dist/dockManager.js
++++ b/dist/dockManager.js
+@@ -9,6 +9,7 @@
+ import { addGrowthBar, removeGrowthBar, bodyCorner, layoutGrowths, moveGrowth } from './growthBars.js';
+ import { dockSpacingSet } from './dockSpacing.js';
+ // Room around the glass rect for the shader's edge effects.
++const STILL_DOCK_SYNC_US = 60000;
+ export const SHADER_PADDING = 20;
+ // How far past the glass (and the menus grown out of it) the dock glass draws, for its shadow.
+ const DOCK_CLIP_PADDING = 200;
+@@ -290,6 +291,13 @@
+             if (nowUs - this._lastTickUs < SAME_FRAME_WINDOW_US)
+                 return;
+             this._lastTickUs = nowUs;
++            // Measuring the dock is most of the work in a frame. While it stays
++            // where it is, a few times a second is enough.
++            const place = this._dockPlace();
++            if (place === this._lastPlace && nowUs - this._lastSyncUs < STILL_DOCK_SYNC_US)
++                return;
++            this._lastPlace = place;
++            this._lastSyncUs = nowUs;
+             try {
+                 // Checked before this frame's sync dirties anything.
+                 ensureGlassAllocated(this.glass);
+@@ -321,6 +329,14 @@
+         }
+     }
+ 
++    // Where the dock is and how big, as one value to compare between frames.
++    _dockPlace() {
++        const a = this._liveSource?.actor ?? this.targetActor;
++        const [x, y] = a.get_transformed_position();
++        const [w, h] = a.get_transformed_size();
++        return `${x},${y},${w},${h},${this.targetActor.opacity},${this.glass.visible},${this._growths.size}`;
++    }
++
+     // Runs at paint time (see GlassActor.setLiveGeometryHook()), when the
+     // dock's allocation is current. _syncGeometry() keeps per-frame state and
+     // must run once per frame, so only the glass rect's position is corrected
+@@ -378,6 +394,10 @@
+ 
+     _liveSource = null;
+ 
++    _lastPlace = null;
++
++    _lastSyncUs = 0;
++
+     _readDockBounds() {
+         let sourceActor = this.targetActor;
+         let children = this.targetActor.get_children();
+--- a/dist/rendering/backdropGlass.js
++++ b/dist/rendering/backdropGlass.js
+@@ -603,6 +603,64 @@
+     }
+ });
+ 
++// How often the glass follows what a window behind it draws. Blurred glass hides
++// the difference, and a copy with its blur in every frame of a playing video
++// or a scrolling page costs far more than it shows.
++const WINDOW_REFRESH_MS = 100;
++
++/**
++ * Stands in for a relay when the source is a window: it asks for the sample
++ * area at most once per WINDOW_REFRESH_MS while the window only draws, and at
++ * once when the window itself moves, resizes or fades (see moved()).
++ */
++class WindowWatch {
++    constructor(source, redraw) {
++        this.source = source;
++        this.visible = true;
++        this._redraw = redraw;
++        this._timerId = 0;
++        this._lastUs = 0;
++        this._shape = '';
++        this._damagedId = source.connect('damaged', () => this._damaged());
++        this._destroyId = source.connect('destroy', () => {
++            this.source = null;
++            this.destroy();
++        });
++    }
++
++    _damaged() {
++        if (!this.visible || this._timerId)
++            return;
++        const waitMs = WINDOW_REFRESH_MS - (GLib.get_monotonic_time() - this._lastUs) / 1000;
++        this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(0, Math.ceil(waitMs)), () => {
++            this._timerId = 0;
++            this._lastUs = GLib.get_monotonic_time();
++            this._redraw();
++            return GLib.SOURCE_REMOVE;
++        });
++    }
++
++    // Whether the window's place, size or opacity changed since the last call.
++    moved() {
++        const pv = this.source?.get_transformed_paint_volume(global.stage);
++        const o = pv?.get_origin();
++        const shape = o ? [o.x, o.y, pv.get_width(), pv.get_height(), this.source.opacity].join() : '';
++        const changed = shape !== this._shape;
++        this._shape = shape;
++        return changed;
++    }
++
++    destroy() {
++        if (this._timerId)
++            GLib.Source.remove(this._timerId);
++        this._timerId = 0;
++        this.source?.disconnect(this._damagedId);
++        this.source?.disconnect(this._destroyId);
++        this.source = null;
++        this.visible = false;
++    }
++}
++
+ // Actors that only carry relays for a backdrop read inside another actor's
+ // paint (relayHolder()). They draw nothing, so no glass reads them.
+ const holders = new WeakSet();
+@@ -672,13 +730,19 @@
+                 relay.visible = show;
+                 changed = true;
+             }
++            if (show && relay instanceof WindowWatch && relay.moved())
++                changed = true;
+         }
+         for (const [source, reach] of sources) {
+             if (this._relays.has(source) || !reach.near || !canCloneSource(source))
+                 continue;
+-            const relay = new BackdropRelay({ source, opacity: 0, width: SAMPLE_BASE, height: SAMPLE_BASE });
+-            this.area.add_child(relay);
+-            this._relays.set(source, relay);
++            if (source instanceof Meta.WindowActor) {
++                this._relays.set(source, new WindowWatch(source, () => this.redrawArea()));
++            } else {
++                const relay = new BackdropRelay({ source, opacity: 0, width: SAMPLE_BASE, height: SAMPLE_BASE });
++                this.area.add_child(relay);
++                this._relays.set(source, relay);
++            }
+             changed = true;
+         }
+         if (changed)
+@@ -693,6 +757,10 @@
+     // The relays go with the owner when it is destroyed; at shell shutdown they
+     // can already be gone by the time the owner is cleaned up.
+     clear() {
++        for (const relay of this._relays.values()) {
++            if (relay instanceof WindowWatch)
++                relay.destroy();
++        }
+         this._relays.clear();
+     }
+ 
