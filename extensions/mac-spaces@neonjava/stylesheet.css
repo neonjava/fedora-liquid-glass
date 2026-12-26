@@ -82,3 +82,14 @@
 .mac-island-actions { spacing: 8px; }
 .mac-island-action { padding: 6px 12px; border-radius: 16px; font-weight: 600; font-size: 10pt; color: #fff; background-color: rgba(255, 255, 255, 0.17); }
 .mac-island-action:hover { background-color: rgba(255, 255, 255, 0.28); }
+
+/* Window buttons for apps that draw their own */
+.mac-light { border-radius: 7px; padding: 0; color: transparent; }
+.mac-light.close { background-color: #ff5f57; }
+.mac-light.minimize { background-color: #febc2e; }
+.mac-light.zoom { background-color: #28c840; }
+.mac-lights:hover .mac-light { color: rgba(0, 0, 0, 0.6); }
+.mac-light.close:active { background-color: #c4453f; }
+.mac-light.minimize:active { background-color: #c48f20; }
+.mac-light.zoom:active { background-color: #1c9a30; }
+.mac-lights.unfocused .mac-light { background-color: #57575a; }

@@ -12,6 +12,7 @@ import {DockMagnifier} from './magnify.js';
 import {Island, routeToIsland} from './island.js';
 import {MissionControl, Mode} from './mission.js';
 import {ShowDesktop} from './showDesktop.js';
+import {TrafficLights} from './trafficLights.js';
 
 // The actions other programs can call, for example with gdbus.
 const IFACE = `<node><interface name="io.github.neonjava.MacSpaces">
@@ -26,6 +27,7 @@ export default class MacSpacesExtension extends Extension {
         this._gestures = new Gestures({mission: this._mission, apps: this._apps, desktop: this._desktop});
 
         this._magnifier = new DockMagnifier();
+        this._lights = new TrafficLights(`${this.path}/icons`);
 
         // Everything that opens GNOME's overview (the Super key, the Dock, shortcuts) gets the Mac one.
         this._injections = new InjectionManager();
@@ -67,6 +69,8 @@ export default class MacSpacesExtension extends Extension {
         this._island = null;
         this._magnifier.destroy();
         this._magnifier = null;
+        this._lights.destroy();
+        this._lights = null;
         this._gestures.destroy();
         this._gestures = null;
         this._mission = null;
