@@ -8,15 +8,17 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js';
 import {AppsPanel} from './apps.js';
 import {MissionControl, Mode} from './mission.js';
+import {ShowDesktop} from './showDesktop.js';
 
 // The actions other programs can call, for example with gdbus.
 const IFACE = `<node><interface name="io.github.neonjava.MacSpaces">
-<method name="MissionControl"/><method name="AppExpose"/><method name="Apps"/>
+<method name="MissionControl"/><method name="AppExpose"/><method name="Apps"/><method name="ShowDesktop"/>
 </interface></node>`;
 
 export default class MacSpacesExtension extends Extension {
     enable() {
         this._apps = new AppsPanel();
+        this._desktop = new ShowDesktop();
         this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => null});
 
         // Everything that opens GNOME's overview (the Super key, the Dock, shortcuts) gets the Mac one.
@@ -55,27 +57,37 @@ export default class MacSpacesExtension extends Extension {
         this._closeAll();
         this._mission = null;
         this._apps = null;
+        this._desktop = null;
     }
 
     // Everything back to the plain desktop, without animations.
     _closeAll() {
         this._mission.destroy();
         this._apps.close(false);
+        this._desktop.restore(false);
     }
 
     // The methods below are the D-Bus interface as well. Each closes the others first.
     MissionControl() {
         this._apps.close();
+        this._desktop.restore(false);
         this._mission.toggle(Mode.MISSION);
     }
 
     AppExpose() {
         this._apps.close();
+        this._desktop.restore(false);
         this._mission.toggle(Mode.EXPOSE);
     }
 
     Apps() {
         this._mission.destroy();
         this._apps.toggle();
+    }
+
+    ShowDesktop() {
+        this._mission.destroy();
+        this._apps.close();
+        this._desktop.toggle();
     }
 }
