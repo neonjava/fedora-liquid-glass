@@ -1,20 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Entry point: creates every part and offers
+// Entry point: creates every part, takes over GNOME's overview and offers
 // the same actions over D-Bus for the Dock's Apps icon and custom shortcuts.
 import Gio from 'gi://Gio';
-import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js';
 import {AppsPanel} from './apps.js';
+import {MissionControl, Mode} from './mission.js';
 
 // The actions other programs can call, for example with gdbus.
 const IFACE = `<node><interface name="io.github.neonjava.MacSpaces">
-<method name="Apps"/>
+<method name="MissionControl"/><method name="AppExpose"/><method name="Apps"/>
 </interface></node>`;
 
 export default class MacSpacesExtension extends Extension {
     enable() {
         this._apps = new AppsPanel();
+        this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => null});
+
+        // Everything that opens GNOME's overview (the Super key, the Dock, shortcuts) gets the Mac one.
+        this._injections = new InjectionManager();
+        const self = this;
+        this._injections.overrideMethod(Main.overview, 'show', original => function (state = ControlsState.WINDOW_PICKER) {
+            if (Main.layoutManager._startingUp || Main.sessionMode.isLocked)
+                original.call(this, state);
+            else if (state === ControlsState.APP_GRID)
+                self.Apps();
+            else
+                self.MissionControl();
+        });
+        this._injections.overrideMethod(Main.overview, 'toggle', original => function () {
+            if (this.visible)
+                original.call(this);
+            else
+                this.show();
+        });
 
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, '/io/github/neonjava/MacSpaces');
@@ -29,17 +50,32 @@ export default class MacSpacesExtension extends Extension {
         Main.sessionMode.disconnectObject(this);
         this._dbus.unexport();
         this._dbus = null;
+        this._injections.clear();
+        this._injections = null;
         this._closeAll();
+        this._mission = null;
         this._apps = null;
     }
 
     // Everything back to the plain desktop, without animations.
     _closeAll() {
+        this._mission.destroy();
         this._apps.close(false);
     }
 
-    // The methods below are the D-Bus interface as well.
+    // The methods below are the D-Bus interface as well. Each closes the others first.
+    MissionControl() {
+        this._apps.close();
+        this._mission.toggle(Mode.MISSION);
+    }
+
+    AppExpose() {
+        this._apps.close();
+        this._mission.toggle(Mode.EXPOSE);
+    }
+
     Apps() {
+        this._mission.destroy();
         this._apps.toggle();
     }
 }
