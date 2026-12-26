@@ -9,6 +9,7 @@ import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js'
 import {AppsPanel} from './apps.js';
 import {Gestures} from './gestures.js';
 import {DockMagnifier} from './magnify.js';
+import {Island, routeToIsland} from './island.js';
 import {MissionControl, Mode} from './mission.js';
 import {ShowDesktop} from './showDesktop.js';
 
@@ -21,13 +22,15 @@ export default class MacSpacesExtension extends Extension {
     enable() {
         this._apps = new AppsPanel();
         this._desktop = new ShowDesktop();
-        this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => null});
+        this._mission = new MissionControl({onType: text => this._apps.open(text), getIsland: () => this._island?.actor});
         this._gestures = new Gestures({mission: this._mission, apps: this._apps, desktop: this._desktop});
 
         this._magnifier = new DockMagnifier();
 
         // Everything that opens GNOME's overview (the Super key, the Dock, shortcuts) gets the Mac one.
         this._injections = new InjectionManager();
+        this._island = new Island();
+        routeToIsland(this._injections, this._island);
         const self = this;
         this._injections.overrideMethod(Main.overview, 'show', original => function (state = ControlsState.WINDOW_PICKER) {
             if (Main.layoutManager._startingUp || Main.sessionMode.isLocked)
@@ -60,6 +63,8 @@ export default class MacSpacesExtension extends Extension {
         this._injections.clear();
         this._injections = null;
         this._closeAll();
+        this._island.destroy();
+        this._island = null;
         this._magnifier.destroy();
         this._magnifier = null;
         this._gestures.destroy();
