@@ -47,3 +47,9 @@
 #dashtodockContainer.bottom.shrink #dash .dash-item-container .show-apps:hover .overview-icon {
   background-color: transparent !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important;
 }
+
+/* More room between the Dock's icons: a low, wide Dock. */
+#dashtodockContainer.bottom #dash .dash-item-container .overview-tile,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile { padding-left: 9px !important; padding-right: 9px !important; }
+#dashtodockContainer.bottom #dash .dash-item-container .kiwi-downloads-item,
+#dashtodockContainer.bottom.shrink #dash .dash-item-container .kiwi-downloads-item { padding-left: 9px !important; padding-right: 9px !important; }
