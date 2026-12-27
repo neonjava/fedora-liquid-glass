@@ -14,6 +14,8 @@
 .mac-spaces-add:hover { background-color: rgba(255, 255, 255, 0.30); }
 .mac-spaces-remove { border-radius: 12px; color: #fff; background-color: rgba(70, 68, 78, 0.96); border: 1px solid rgba(255, 255, 255, 0.30); }
 .mac-spaces-remove:hover { background-color: rgb(105, 102, 116); }
+.mac-spaces-close { border-radius: 15px; color: #fff; background-color: #f2554d; border: 1px solid rgba(255, 255, 255, 0.35); }
+.mac-spaces-close:hover { background-color: #ff7a72; }
 .mac-spaces-outline { border: 4px solid #3b8dff; border-radius: 22px; }
 .mac-spaces-divider { background-color: rgba(255, 255, 255, 0.38); }
 

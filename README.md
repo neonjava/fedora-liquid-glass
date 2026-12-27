@@ -33,7 +33,8 @@ To go back to the desktop you had:
 
 Swipe up with three fingers, or press <kbd>Super</kbd>. It follows your fingers,
 so you can stop halfway or turn back. Drag a window onto a desktop at the top to
-move it there, add desktops with +, or just type to search apps.
+move it there, or onto another screen. The × on a window closes it. Add desktops
+with +, or just type to search apps.
 
 ![Mission Control](docs/images/mission-control.jpg)
 

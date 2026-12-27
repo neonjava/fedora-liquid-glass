@@ -31,6 +31,10 @@ const MAX_SCALE = 0.86;
 // The pointer has to move this far before a click becomes a drag.
 const DRAG_THRESHOLD = 10;
 const MAX_DESKTOPS = 16;
+// The round × on the corner of the window under the pointer.
+const CLOSE_SIZE = 30;
+// How long an app gets to close before its window is shown, as it may be asking to save.
+const CLOSE_WAIT = 1500;
 // Length of the animations in milliseconds.
 const DURATION = 280;
 
@@ -90,10 +94,23 @@ export function spread(items, area, maxScale = MAX_SCALE, gap = GAP) {
     return out;
 }
 
+/** Whether a point of the stage is on a monitor, or on anything else with these four values. */
+function contains({x, y, width, height}, px, py) {
+    return px >= x && px < x + width && py >= y && py < y + height;
+}
+
 /** The window's picture, with its attached dialogs, in an actor the size of its frame. */
 function windowPicture(win) {
+    const box = new St.Widget();
+    fillPicture(box, win);
+    return box;
+}
+
+/** Draws the picture, again when the window has got another size. */
+function fillPicture(box, win) {
     const frame = win.get_frame_rect();
-    const box = new St.Widget({width: frame.width, height: frame.height});
+    box.destroy_all_children();
+    box.set_size(frame.width, frame.height);
     const add = w => {
         const actor = w.get_compositor_private();
         if (!actor)
@@ -109,7 +126,6 @@ function windowPicture(win) {
         });
     };
     add(win);
-    return box;
 }
 
 /** Draws the overview and handles the mouse and keyboard while it is open. */
@@ -171,10 +187,11 @@ export class MissionControl {
             name: 'mac-spaces', reactive: true, style_class: 'mac-spaces',
             width: global.stage.width, height: global.stage.height,
         });
-        this._root.connect('button-release-event', () => {
-            this.close();
-            return Clutter.EVENT_STOP;
-        });
+        // Handled here for all windows: a press sometimes skips the window under
+        // the pointer and only reaches this layer.
+        this._root.connect('button-press-event', (_a, event) => this._onPress(event));
+        this._root.connect('motion-event', (_a, event) => this._onMotion(event));
+        this._root.connect('button-release-event', (_a, event) => this._onRelease(event));
         this._root.connect('scroll-event', () => Clutter.EVENT_STOP);
         addBelowDock(this._root);
 
@@ -209,6 +226,7 @@ export class MissionControl {
             orientation: Clutter.Orientation.VERTICAL, style_class: 'mac-spaces-caption', visible: false,
         });
         this._root.add_child(this._caption);
+        this._buildClose();
 
         if (mode === Mode.MISSION)
             this._buildStrip();
@@ -276,11 +294,13 @@ export class MissionControl {
         global.display.disconnectObject(this);
         this._wm.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
-        for (const id of [this._rebuildId, this._dockId]) {
+        this._items.forEach(i => i.win.disconnectObject(this));
+        for (const id of [this._rebuildId, this._dockId, this._goneId, this._askId]) {
             if (id)
                 GLib.source_remove(id);
         }
-        this._rebuildId = this._dockId = 0;
+        this._rebuildId = this._dockId = this._goneId = this._askId = 0;
+        this._hovered = null;
         this._backgrounds.forEach(b => b.destroy());
         this._backgrounds = [];
         this._items = [];
@@ -303,7 +323,7 @@ export class MissionControl {
         global.display.connectObject(
             'window-created', () => this._leaveSoon(),
             'notify::focus-window', () => {
-                if (!this._ownFocusChange && !this._switching && global.display.focus_window)
+                if (!this._ownFocusChange && !this._switching && !this._goneId && global.display.focus_window)
                     this._leaveSoon();
             }, this);
         this._wm.connectObject(
@@ -413,6 +433,7 @@ export class MissionControl {
         this._setHover(null);
         this._drag = null;
         const before = this._shownIndex;
+        this._items.forEach(i => i.win.disconnectObject(this));
         this._windowLayer.destroy_all_children();
         if (this._mode === Mode.MISSION) {
             this._strip.destroy();
@@ -551,6 +572,8 @@ export class MissionControl {
     // current app, minimized ones in a row below, and lets the others fade away.
     _buildWindows() {
         this._items = [];
+        // The windows that share an area: [{items, area, maxScale, gap, monitor}].
+        this._groups = [];
         this._shownIndex = this._wm.get_active_workspace_index();
         const workspace = this._wm.get_active_workspace();
         const visible = global.display.sort_windows_by_stacking(
@@ -560,7 +583,8 @@ export class MissionControl {
             for (const monitor of Main.layoutManager.monitors) {
                 const items = visible.filter(w => w.get_monitor() === monitor.index)
                     .map(w => this._addItem(w, monitor));
-                this._place(items, this._area(monitor, monitor.index === Main.layoutManager.primaryIndex));
+                const area = this._area(monitor, monitor.index === Main.layoutManager.primaryIndex);
+                this._addGroup({items, area, monitor});
             }
             return;
         }
@@ -586,11 +610,11 @@ export class MissionControl {
             });
             this._windowLayer.add_child(line);
             this._line = line;
-            this._place(hidden.map(w => this._addItem(w, monitor, true)), bottom, 0.34, 32);
+            this._addGroup({items: hidden.map(w => this._addItem(w, monitor, true)), area: bottom, maxScale: 0.34, gap: 32});
         } else {
             this._line = null;
         }
-        this._place(global.display.sort_windows_by_stacking(open).map(w => this._addItem(w, monitor, true)), top);
+        this._addGroup({items: global.display.sort_windows_by_stacking(open).map(w => this._addItem(w, monitor, true)), area: top});
         if (!appWindows.size) {
             const label = centeredLabel({
                 style_class: 'mac-spaces-empty', text: 'No open windows',
@@ -629,6 +653,12 @@ export class MissionControl {
         };
         this._windowLayer.add_child(actor);
         this._items.push(item);
+        win.connectObject(
+            // Another window gets the focus now, which is no reason to leave.
+            'unmanaging', () => this._expectFocusChange(),
+            'unmanaged', () => this._removeItem(item),
+            'size-changed', () => this._refresh(item),
+            'position-changed', () => this._refresh(item), this);
         if (!monitor)
             return item;
         actor.reactive = true;
@@ -636,12 +666,9 @@ export class MissionControl {
         actor.connect('notify::hover', () => {
             if (actor.hover)
                 this._setHover(item);
-            else if (this._hovered === item)
+            else if (this._hovered === item && !this._overClose())
                 this._setHover(null);
         });
-        actor.connect('button-press-event', (_a, event) => this._onPress(item, event));
-        actor.connect('motion-event', (_a, event) => this._onMotion(item, event));
-        actor.connect('button-release-event', (_a, event) => this._onRelease(item, event));
         if (titled) {
             item.title = centeredLabel({style_class: 'mac-spaces-title', text: win.title ?? ''});
             this._windowLayer.add_child(item.title);
@@ -649,8 +676,120 @@ export class MissionControl {
         return item;
     }
 
+    // The × that closes the window under the pointer; App Exposé has none.
+    _buildClose() {
+        const button = new St.Button({
+            style_class: 'mac-spaces-close', width: CLOSE_SIZE, height: CLOSE_SIZE, track_hover: true,
+            child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 15}),
+            accessible_name: 'Close window',
+        });
+        button.connect('clicked', () => this._closeWindow(this._hovered));
+        button.connect('notify::hover', () => {
+            if (!button.hover && !this._hovered?.actor.hover)
+                this._setHover(null);
+        });
+        // The box keeps the click from the overview below, which would close.
+        this._close = new St.Bin({reactive: true, visible: false, child: button});
+        this._close.connect('button-release-event', () => Clutter.EVENT_STOP);
+        this._root.add_child(this._close);
+    }
+
+    // The pointer leaves a window when it moves onto its ×.
+    _overClose() {
+        const [x, y] = global.get_pointer();
+        return this._close.visible && contains(this._close, x, y);
+    }
+
+    _closeWindow(item) {
+        if (!item)
+            return;
+        const {win} = item;
+        win.delete(global.get_current_time());
+        if (this._askId)
+            GLib.source_remove(this._askId);
+        this._askId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, CLOSE_WAIT, () => {
+            this._askId = 0;
+            if (this._items.some(i => i.win === win))
+                this.close(win);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // The focus moves on when a window closes. That is over once the shell is idle again.
+    _expectFocusChange() {
+        if (this._goneId)
+            return;
+        this._goneId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._goneId = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Its window was closed: fade the picture away and let the others use the room.
+    _removeItem(item) {
+        item.win.disconnectObject(this);
+        if (this._hovered === item)
+            this._setHover(null);
+        if (this._drag?.item === item) {
+            this._drag = null;
+            this._root.set_child_below_sibling(this._windowLayer, this._strip ?? this._outline);
+        }
+        this._items = this._items.filter(i => i !== item);
+        for (const group of this._groups)
+            group.items = group.items.filter(i => i !== item);
+        item.title?.destroy();
+        item.actor.reactive = false;
+        item.actor.ease({opacity: 0, duration: 150, onComplete: () => item.actor.destroy()});
+        this._rearrange();
+    }
+
+    // The window has moved or got another size, for example on another screen.
+    _refresh(item) {
+        const frame = item.win.get_frame_rect();
+        if (frame.equal(item.rect))
+            return;
+        item.rect = frame;
+        item.from = {x: frame.x, y: frame.y, scale: 1};
+        fillPicture(item.actor, item.win);
+        if (this._mode === Mode.MISSION) {
+            this._strip.destroy();
+            this._buildStrip();
+        }
+        this._rearrange();
+    }
+
+    _addGroup(group) {
+        this._groups.push(group);
+        this._place(group);
+    }
+
+    // Finds new places for the windows and lets them glide there.
+    _rearrange() {
+        this._groups.forEach(group => this._place(group));
+        if (this._hovered)
+            this._setHover(null);
+        if (this._adjustment.value < 1 || this._closing) {
+            this._sync();
+            return;
+        }
+        const before = this._items.map(({actor}) => [actor.x, actor.y, actor.scale_x]);
+        this._sync();
+        this._items.forEach((item, i) => {
+            if (item.dragging || item.fades)
+                return;
+            const [x, y, scale] = before[i];
+            const {actor, to} = item;
+            actor.set_position(x, y);
+            actor.set_scale(scale, scale);
+            actor.ease({
+                x: to.x, y: to.y, scale_x: to.scale, scale_y: to.scale, duration: 220,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        });
+    }
+
     // Decides where each window ends up once the overview is fully open.
-    _place(items, area, maxScale, gap) {
+    _place({items, area, maxScale, gap}) {
         for (const slot of spread(items, area, maxScale, gap)) {
             slot.item.to = {x: slot.x, y: slot.y, scale: slot.scale};
             if (slot.item.fromNothing) {
@@ -699,13 +838,14 @@ export class MissionControl {
             return;
         this._hovered = item;
         this._outline.visible = !!item;
-        this._caption.visible = !!item && this._mode === Mode.MISSION;
+        this._caption.visible = this._close.visible = !!item && this._mode === Mode.MISSION;
         if (!item)
             return;
         const {to, rect, win} = item;
         const [w, h] = [rect.width * to.scale, rect.height * to.scale];
         this._outline.set_position(to.x - 5, to.y - 5);
         this._outline.set_size(w + 10, h + 10);
+        this._close.set_position(Math.round(to.x - CLOSE_SIZE / 2), Math.round(to.y - CLOSE_SIZE / 2));
         if (!this._caption.visible)
             return;
         this._caption.destroy_all_children();
@@ -722,21 +862,37 @@ export class MissionControl {
         this._caption.width = width;
     }
 
-    // Clicking opens a window; dragging it onto a desktop moves it there.
+    // Clicking opens a window; dragging it onto a desktop or another screen moves it there.
 
-    _onPress(item, event) {
-        if (event.get_button() !== 1)
-            return Clutter.EVENT_STOP;
+    // The topmost window at a point of the stage, or null.
+    _itemAt(x, y) {
+        const over = this._windowLayer.get_children().reverse().find(actor => actor.reactive &&
+            contains({x: actor.x, y: actor.y, width: actor.width * actor.scale_x, height: actor.height * actor.scale_y}, x, y));
+        return this._items.find(i => i.actor === over) ?? null;
+    }
+
+    _onPress(event) {
         const [x, y] = event.get_coords();
-        this._drag = {item, x, y, moved: false};
+        this._drag = null;
+        // Buttons get their clicks only when the press is not stopped here.
+        if (this._overClose() || (this._strip && contains(this._strip, x, y)))
+            return Clutter.EVENT_PROPAGATE;
+        const item = this._itemAt(x, y);
+        this._drag = item && event.get_button() === 1 ? {item, x, y, moved: false} : null;
         return Clutter.EVENT_STOP;
     }
 
-    _onMotion(item, event) {
+    _onMotion(event) {
         const drag = this._drag;
-        if (!drag || drag.item !== item)
-            return Clutter.EVENT_PROPAGATE;
         const [x, y] = event.get_coords();
+        if (!drag) {
+            // The pointer was here already when the overview opened.
+            const item = this._itemAt(x, y);
+            if (item && this._hovered !== item && !this._overClose())
+                this._setHover(item);
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const {item} = drag;
         const [dx, dy] = [x - drag.x, y - drag.y];
         if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD)
             return Clutter.EVENT_STOP;
@@ -747,7 +903,9 @@ export class MissionControl {
             this._windowLayer.set_child_above_sibling(item.actor, null);
         }
         // Shrinks as it nears the strip, around the point it is held at.
-        const near = this._mode === Mode.MISSION ? clamp((y - 100) / 260, 0.22, 1) : 1;
+        const {primaryMonitor} = Main.layoutManager;
+        const near = this._mode === Mode.MISSION && contains(primaryMonitor, x, y)
+            ? clamp((y - primaryMonitor.y - 100) / 260, 0.22, 1) : 1;
         const {to} = item;
         item.actor.set_scale(to.scale * near, to.scale * near);
         item.actor.set_position(x - (drag.x - to.x) * near, y - (drag.y - to.y) * near);
@@ -757,38 +915,49 @@ export class MissionControl {
         return Clutter.EVENT_STOP;
     }
 
-    _onRelease(item, event) {
+    _onRelease(event) {
         const drag = this._drag;
         this._drag = null;
-        if (!drag || drag.item !== item)
-            return Clutter.EVENT_STOP;
-        if (!drag.moved) {
-            this.close(item.win);
+        const item = drag?.item;
+        if (!drag?.moved) {
+            // A click on the empty desktop closes as well; other buttons do nothing on a window.
+            if (item || !this._itemAt(...event.get_coords()))
+                this.close(item?.win);
             return Clutter.EVENT_STOP;
         }
-        const over = this._thumbAt(...event.get_coords());
+        const [x, y] = event.get_coords();
+        const over = this._thumbAt(x, y);
         this._root.set_child_below_sibling(this._windowLayer, this._strip ?? this._outline);
+        this._thumbs.forEach(t => t.button.remove_style_class_name('drop'));
+        item.dragging = false;
+        if (this._mode === Mode.MISSION)
+            this._moveToMonitor(item, Main.layoutManager.monitors.find(m => contains(m, x, y)));
         if (over && over.index !== this._wm.get_active_workspace_index()) {
             this._switching = true;
             item.win.change_workspace_by_index(over.index, false);
             this._queueRebuild();
-            return Clutter.EVENT_STOP;
+        } else {
+            this._rearrange();
         }
-        this._thumbs.forEach(t => t.button.remove_style_class_name('drop'));
-        const {to} = item;
-        item.actor.ease({
-            x: to.x, y: to.y, scale_x: to.scale, scale_y: to.scale, duration: 200,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onStopped: () => (item.dragging = false),
-        });
         return Clutter.EVENT_STOP;
+    }
+
+    // Puts a window on the screen it was dropped on, and among the pictures there.
+    _moveToMonitor(item, monitor) {
+        const group = this._groups.find(g => g.monitor === monitor);
+        if (!group || group.items.includes(item))
+            return;
+        for (const other of this._groups)
+            other.items = other.items.filter(i => i !== item);
+        group.items.push(item);
+        item.win.move_to_monitor(monitor.index);
     }
 
     // The desktop in the strip at a point of the stage, or null.
     _thumbAt(x, y) {
         return this._thumbs.find(({button}) => {
             const [bx, by] = button.get_transformed_position();
-            return x >= bx && x <= bx + button.width && y >= by && y <= by + button.height;
+            return contains({x: bx, y: by, width: button.width, height: button.height}, x, y);
         }) ?? null;
     }
 }
